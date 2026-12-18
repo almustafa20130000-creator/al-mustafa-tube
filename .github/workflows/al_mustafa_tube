@@ -1,0 +1,65 @@
+name: Build Android AAB and APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.0"
+          channel: "stable"
+          cache: true
+
+      - name: Prepare Android project
+        run: |
+          rm -rf /tmp/android_seed
+          flutter create --project-name al_mustafa_tube --platforms=android --org com.almustafa.tube /tmp/android_seed
+          cp -rn /tmp/android_seed/android .
+          python3 - <<'EOF'
+          from pathlib import Path
+          p = Path("pubspec.yaml")
+          content = p.read_text(encoding="utf-8", errors="ignore") if p.exists() else ""
+          lines = [l for l in content.splitlines() if not l.lstrip().startswith("name:")]
+          body = "\n".join(lines).strip()
+          if not body:
+              body = "description: Al Mustafa Tube\nversion: 1.0.0+1\nenvironment:\n  sdk: '>=3.0.0 <4.0.0'\ndependencies:\n  flutter:\n    sdk: flutter"
+          p.write_text("name: al_mustafa_tube\n" + body + "\n", encoding="utf-8")
+          EOF
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android App Bundle (AAB)
+        run: flutter build appbundle --release
+
+      - name: Build Android APK
+        run: flutter build apk --release
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
